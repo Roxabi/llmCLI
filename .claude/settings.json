@@ -5,8 +5,7 @@
     "context7@context7-marketplace": true,
     "dev-core@roxabi-marketplace": true,
     "dev-init@roxabi-marketplace": true,
-    "pyright-lsp@claude-plugins-official": true,
-    "semctx@semctx-stable": true
+    "pyright-lsp@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "roxabi-marketplace": {
