@@ -1,6 +1,6 @@
 # llmCLI
 
-Unified CLI for local LLM serving — `llama.cpp` + TurboQuant GGUF backends, OpenAI-compatible HTTP on LAN. Sibling to `voiceCLI` and `imageCLI`. Consumed by `lyra` (LiteLLM library) and by `claude-code` (via the shared LiteLLM proxy).
+Unified CLI for local LLM serving — `llama.cpp` + TurboQuant GGUF backends, OpenAI-compatible HTTP on LAN. Sibling to `voiceCLI` and `imageCLI`. Historically consumed by `lyra` (LiteLLM library) and by `claude-code` (via the shared LiteLLM proxy); the Quadlet stack that served them is **dormant since 2026-11-30** (see [Deployment](#deployment-quadlet)).
 
 ## Quick start
 
@@ -9,9 +9,14 @@ uv sync
 mkdir -p ~/.roxabi/llmcli/models
 cp llmcli.example.toml ~/.roxabi/llmcli/llmcli.toml
 cp models/*.toml ~/.roxabi/llmcli/models/   # copy example model files, edit as needed
-./deploy/install.sh      # install Quadlet units + create env stubs
 llmcli pull qwen3_6-35b-a3b-tq3             # download model into HF hub cache
-systemctl --user start llmcli               # start proxy on :18091
+```
+
+Serving is **dormant**: the Quadlet units (LiteLLM proxy on `:18091`, NATS worker) are disabled since 2026-11-30. The commands below only work after a re-enable — [docs/QUADLET-DEPLOYMENT.md § 0](docs/QUADLET-DEPLOYMENT.md#0-re-enabling), which also says how to install the units:
+
+```bash
+systemctl --user start llmcli               # proxy on :18091
+systemctl --user start llmcli-nats-worker   # worker (serves the model)
 llmcli status
 curl localhost:8091/v1/chat/completions -d '{"model":"...","messages":[...]}'
 ```
@@ -21,13 +26,15 @@ curl localhost:8091/v1/chat/completions -d '{"model":"...","messages":[...]}'
 | Command | Purpose |
 |---|---|
 | `llmcli pull <name>` | Download model into shared HF hub cache |
-| `llmcli serve [name]` | Start daemon + serve model |
-| `llmcli swap <name>` | Hot-swap running model |
-| `llmcli stop` | Stop daemon + engine |
-| `llmcli status` | Engines, ports, VRAM, uptime |
-| `llmcli list` | Catalog + running state |
+| `llmcli serve [name]` | Removed — serving went through the NATS worker Quadlet |
+| `llmcli swap <name>` | Hot-swap running model (via NATS worker) |
+| `llmcli stop` | Stop running engine (via NATS worker) |
+| `llmcli status` | Engines, ports, VRAM, uptime (via NATS worker) |
+| `llmcli list` | Catalog + running state (via NATS worker) |
 | `llmcli chat <name> "..."` | One-shot OpenAI call (bypasses proxy) |
 | `llmcli register-proxy` | Refresh llmCLI block in `~/.litellm/config.yaml` |
+
+The commands marked *via NATS worker* send their request to the NATS worker, disabled since 2026-11-30 (#153): until a re-enable, nothing answers them.
 
 ## Catalog
 
@@ -50,14 +57,16 @@ vram_gib = 11
 flags    = ["-ngl", "99", "-c", "8192", "-fa", "on", "--jinja"]
 ```
 
-To add a model: copy any file from `models/` in this repo, drop it in `~/.roxabi/llmcli/models/`, and edit. No restart needed — `llmcli list` picks it up immediately.
+To add a model: copy any file from `models/` in this repo, drop it in `~/.roxabi/llmcli/models/`, and edit. No restart needed — `llmcli list` picks it up immediately (once the NATS worker runs again).
 
-Inline `[models.*]` in the main toml still works for backward compat; the `models/` dir takes precedence on name conflict. Local host (roxabitower, 5070 Ti 16 GB) holds heavy models; prod (roxabituwer, 3080 10 GB) pins small always-on models.
+Inline `[models.*]` in the main toml still works for backward compat; the `models/` dir takes precedence on name conflict. M₂ (roxabitower, 5070 Ti 16 GB) held the heavy local models. M₁ (roxabituwer, 3080 10 GB) serves no local model — its VRAM goes to voiceCLI — and its catalog lists cloud specs only (`engine = "remote"`).
 
 ## Architecture
 
+Last deployed layout, **dormant since 2026-11-30** (see [Deployment](#deployment-quadlet)):
+
 ```
-llama-server :PORT  ◄── llmcli serve (catalog-driven hot-swap)
+llama-server :PORT  ◄── llmcli-nats-worker (catalog-driven hot-swap)
       ▲
       │ OpenAI API
       ├── lyra hub (litellm library, per-agent ModelConfig)
@@ -66,17 +75,13 @@ llama-server :PORT  ◄── llmcli serve (catalog-driven hot-swap)
 
 ## Deployment (Quadlet)
 
-Two Podman Quadlet services managed by user-systemd:
+**Dormant since 2026-11-30.** llmCLI ships two Podman Quadlet units managed by user-systemd. Both carry `disabled = true` in `deploy/quadlet.toml`, so the fleet planner installs neither on any host:
 
-| Service | Port | Host |
-|---|---|---|
-| `llmcli` (LiteLLM proxy) | 18091 | all hosts |
-| `llmcli-nats-worker` (NATS worker) | — | `llm-worker` role only |
+| Service | Port | Host role | State |
+|---|---|---|---|
+| `llmcli` (LiteLLM proxy) | 18091 | `llm-worker` (M₂) | disabled 2026-11-30 (#156) |
+| `llmcli-nats-worker` (NATS worker) | — | `llm-worker` (M₂) | disabled 2026-11-30 (#153) |
 
-```bash
-./deploy/install.sh
-$EDITOR ~/.roxabi/llmcli/env/proxy.env
-systemctl --user start llmcli
-```
+The claude-code aliases that target `:18091` ([guide](docs/guides/claude-code-aliases.md)) only work against a re-enabled proxy.
 
-See `docs/QUADLET-DEPLOYMENT.md` for the full runbook and `docs/guides/deployment.md` for the deployment guide.
+Re-enable → [docs/QUADLET-DEPLOYMENT.md § 0](docs/QUADLET-DEPLOYMENT.md#0-re-enabling): proxy first, then install only the selected units (`./deploy/install.sh` copies both). `docs/QUADLET-DEPLOYMENT.md` keeps the full runbook and `docs/guides/deployment.md` the deployment guide, both as reference.

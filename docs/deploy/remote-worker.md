@@ -1,5 +1,12 @@
 # Remote Worker Deployment
 
+> **Dormant since 2026-11-30.** The NATS worker is disabled in `deploy/quadlet.toml` (#153),
+> and so is the LiteLLM proxy on `:18091` it sends its completions to (#156). The hub this
+> page was written against (M₁, last as roxabi-factory's `factory-nats`) is stopped and is
+> not a re-enable target. Kept as reference: re-enable through
+> [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling) — proxy first, then a
+> reachable, compatible NATS hub.
+
 ## When to use this
 
 Deploy the llmCLI NATS worker on Host B (the GPU worker) while lyra-nats runs on
@@ -11,7 +18,8 @@ reach back into the worker host directly.
 
 - lyra-nats reachable from the worker host at `<hub-tailnet-fqdn>:4222`
 - `llm-worker` NKEY seed exists on the hub at `~/.lyra/nkeys/llm-worker.seed`
-- LiteLLM proxy running on the worker host at `:18091` (via `llmcli` Quadlet)
+- LiteLLM proxy running on the worker host at `:18091` (via `llmcli` Quadlet) — disabled
+  since 2026-11-30: re-enable it first
 - `llama-server` binary available in the container image; qwen3-8b model pre-pulled
   into the shared HuggingFace cache at `~/.cache/huggingface/`
 
@@ -22,7 +30,7 @@ reach back into the worker host directly.
 scp <hub>:~/.lyra/nkeys/llm-worker.seed /tmp/llm-worker.seed
 
 # 2. Create the Podman secret from the seed, then wipe the temp copy
-podman secret create llmcli-nats-nkey /tmp/llm-worker.seed
+podman secret create llmcli-nats-worker /tmp/llm-worker.seed
 rm /tmp/llm-worker.seed
 
 # 3. Create the LiteLLM API key secret
@@ -130,7 +138,7 @@ These were discovered during the first live deploy on M₂ (roxabitower).
 ### Tailnet IP vs FQDN inside container
 
 Container DNS cannot resolve `*.goose-logarithm.ts.net` from rootless podman
-(bridge or host). Use the M₁ tailnet IP directly in `LLMCLI_NATS_URL`:
+(bridge or host). Use the hub's tailnet IP directly in `LLMCLI_NATS_URL` (here, M₁'s):
 
 ```bash
 # Find M₁ tailnet IP
@@ -142,6 +150,8 @@ Then set `worker.env`:
 ```
 LLMCLI_NATS_URL=nats://100.76.97.111:4222
 ```
+
+Historical values: the M₁ hub is stopped. Use the IP of the hub you re-enable against.
 
 ### Smoke testing as hub user
 

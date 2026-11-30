@@ -11,8 +11,9 @@ description: State, re-enable procedure, and operations reference for the llmCLI
 >
 > - NATS worker — its NATS hub on M₁ (`factory-nats`) was unreachable from M₂, then
 >   stopped and masked on 2026-11-30 (#153);
-> - LiteLLM proxy `:18091` — retired by operator decision; its only documented client was
->   the NATS worker (#156).
+> - LiteLLM proxy `:18091` — retired by operator decision (#156). Its documented clients,
+>   the NATS worker and the claude-code aliases ([guide](guides/claude-code-aliases.md),
+>   [consumers](consumers.md)), are dormant with it.
 >
 > The manifest only drives the planner: it neither stops nor removes units already
 > installed on a host. Host-side state (stopped units, files parked as `.disabled`) is

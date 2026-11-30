@@ -32,7 +32,7 @@ axial rule: engines are thin leaves composing stage primitives from `engines/_co
 **Quadlet stack disabled (2026-11-30).** Both components of `deploy/quadlet.toml` carry `disabled = true`, so the fleet planner (`~/projects/deploy.sh` → `cluster_plan.py`) plans no llmCLI unit on any host:
 
 - NATS worker (`llmcli-nats-worker`) — disabled by #153: its NATS hub on M₁ (`factory-nats`) was unreachable from M₂, then stopped and masked on 2026-11-30.
-- LiteLLM proxy (`llmcli`, `:18091`) — disabled by #156, retired by operator decision: its only documented client was the NATS worker.
+- LiteLLM proxy (`llmcli`, `:18091`) — disabled by #156, retired by operator decision. Its documented clients, the NATS worker and the claude-code aliases (`docs/guides/claude-code-aliases.md`, `docs/consumers.md`), are dormant with it.
 
 The manifest only drives the planner: it neither stops nor removes units already installed on a host. Host-side state (stopped units, files parked as `.disabled`) is recorded in projects-meta `ssot/hosts.ssot.md`. The `.container` files stay in `deploy/quadlet/` for a manual opt-in. Re-enable → [docs/QUADLET-DEPLOYMENT.md § 0](docs/QUADLET-DEPLOYMENT.md#0-re-enabling).
 

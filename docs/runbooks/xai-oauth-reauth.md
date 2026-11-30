@@ -1,5 +1,11 @@
 # Runbook — xAI OAuth re-auth (forwarder)
 
+> **Dormant.** `llmcli-xai-forwarder` has no Quadlet unit in this repo: it last ran in the
+> M₁ cloud gateway deployed by roxabi-factory, stopped since 2026-09-05 and archived, and the
+> LiteLLM proxy on `:18091` is disabled since 2026-11-30 (#156). The forwarder runs nowhere
+> today; this runbook applies only if one is brought back. The per-host grant model below
+> stays valid for any `llmcli xai login`.
+
 **When:** the `llmcli-xai-forwarder` is `unhealthy`, grok models 401/`upstream authentication failed`, or logs show `POST https://auth.x.ai/oauth2/token "HTTP/1.1 400"` / `RE-AUTH REQUIRED`.
 
 **Root cause class:** the SuperGrok OAuth **refresh token is dead** — rotated out of its family (see [Per-host grant model](#per-host-grant-model)) or expired after >30 d offline. A restart does **not** fix it; the token must be re-minted interactively.

@@ -6,11 +6,13 @@ uid = 1502
 # disabled = true, so the fleet planner (deploy.sh / cluster_plan.py) plans nothing from
 # this repo on any host. Re-enable → docs/QUADLET-DEPLOYMENT.md § 0.
 
-# LiteLLM proxy (:18091) — disabled 2026-11-30 (#156), retired by operator decision: its
-# only documented client was the NATS worker below (#153). disabled = true: the unit
-# stays in deploy/quadlet/ for a manual opt-in (docs/QUADLET-DEPLOYMENT.md § 0); the
-# fleet planner skips it. The unit joins roxabi.network, which this repo does not ship
-# (it belonged to roxabi-factory): restore it on the host before a re-enable.
+# LiteLLM proxy (:18091) — disabled 2026-11-30 (#156), retired by operator decision. Its
+# documented clients, the NATS worker below (#153) and the claude-code shell aliases
+# (docs/guides/claude-code-aliases.md, docs/consumers.md), are dormant with it.
+# disabled = true: the unit stays in deploy/quadlet/ for a manual opt-in
+# (docs/QUADLET-DEPLOYMENT.md § 0); the fleet planner skips it. The unit joins
+# roxabi.network, which this repo does not ship (it belonged to roxabi-factory): restore
+# it on the host before a re-enable.
 [component.proxy]
 container = "llmcli.container"
 required_secrets = ["llmcli-litellm-key"]

@@ -5,6 +5,12 @@ description: How lyra agents consume llmCLI-served models using LiteLLM as a lib
 
 # Lyra Integration via LiteLLM
 
+> **Dormant since 2026-11-30.** No host serves llmCLI models today: the NATS worker (#153),
+> which runs `llama-server`, and the LiteLLM proxy (#156) are disabled in
+> `deploy/quadlet.toml`. M₁ (`roxabituwer`) is not an `llm-worker` host and serves no local
+> model, so the `roxabituwer.lan:8091` routes below have no target even after a re-enable.
+> Kept as reference; re-enable → [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling).
+
 ## Status
 
 The llmCLI side of this integration is complete (Slice V6, T6.1). The lyra-side changes —
@@ -48,10 +54,10 @@ flowchart TD
     llmd_prod  --> ls_prod
 ```
 
-lyra uses LiteLLM **as a library** (`import litellm`), not via the `:4000` LiteLLM proxy
-that claude-code uses. Each agent receives a `ModelConfig` at init time. LiteLLM's native
-`fallbacks` list handles automatic degrade when a host is unreachable — no custom retry
-logic needed in lyra.
+lyra uses LiteLLM **as a library** (`import litellm`), not via the LiteLLM proxy (`:18091`,
+dormant; formerly `:4000`) that the claude-code aliases used. Each agent receives a
+`ModelConfig` at init time. LiteLLM's native `fallbacks` list handles automatic degrade when
+a host is unreachable — no custom retry logic needed in lyra.
 
 ---
 
@@ -96,12 +102,14 @@ accept (`LLMCLI_API_KEY` in the llmCLI catalog's `api_key_env` field).
 
 ### 2. llmCLI must be running
 
-lyra makes no attempt to start llmCLI. Ensure the daemon is up before starting lyra:
+lyra makes no attempt to start llmCLI. Ensure the NATS worker, which runs `llama-server`,
+is up before starting lyra — dormant since 2026-11-30, so re-enable it first
+([QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling), proxy included):
 
 ```bash
-# Local / prod — Quadlet user unit
-systemctl --user start llmcli
-systemctl --user status llmcli
+# Local — Quadlet user units (after a re-enable)
+systemctl --user start llmcli llmcli-nats-worker
+systemctl --user status llmcli llmcli-nats-worker
 ```
 
 ---

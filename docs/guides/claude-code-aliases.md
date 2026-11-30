@@ -1,6 +1,6 @@
 ---
 title: Claude Code Aliases via LiteLLM Proxy
-description: Set up ccl, cccl, ccp, and cccp shell aliases to route claude-code through the local LiteLLM proxy to llmCLI-served models.
+description: Set up ccl, cccl, ccp, and cccp shell aliases to route claude-code through the LiteLLM proxy to llmCLI-served models. Dormant since 2026-11-30 — the aliases need a re-enabled proxy.
 ---
 
 # Claude Code Aliases via LiteLLM Proxy
@@ -9,6 +9,15 @@ Route `claude` to local or prod LLMs via four shell aliases: `ccl` (local normal
 (local fast), `ccp` (prod normal), `cccp` (prod fast). All aliases point
 `ANTHROPIC_BASE_URL` at the LiteLLM proxy on `:18091`, which forwards requests to the
 `llama-server` instance managed by llmCLI.
+
+> **Dormant since 2026-11-30 — these aliases only work against a re-enabled proxy.** The
+> LiteLLM proxy on `:18091` (`llmcli.container`) is disabled in `deploy/quadlet.toml`
+> (#156), so `ccl`/`cccl` have no endpoint until it is re-enabled →
+> [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling). `ccp`/`cccp` target
+> the M₁ gateway (`roxabituwer.lan:18091`), deployed by roxabi-factory, stopped since
+> 2026-09-05 and archived: re-enabling this repo does not bring it back, since M₁ is not an
+> `llm-worker` host. The same applies to the `settings.json.local` examples below. This
+> guide is kept as reference.
 
 ---
 
