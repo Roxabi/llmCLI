@@ -1,27 +1,78 @@
 ---
 title: Quadlet Deployment Runbook
-description: Install, operate, and rotate secrets for llmCLI Quadlet services (proxy + NATS worker).
+description: State, re-enable procedure, and operations reference for the llmCLI Quadlet services (proxy + NATS worker), all disabled since 2026-11-30.
 ---
 
 # llmCLI Quadlet Deployment Runbook
 
+> **Status (2026-11-30): the whole llmCLI Quadlet stack is disabled in the manifest.**
+> Both components of `deploy/quadlet.toml` carry `disabled = true`, so the fleet planner
+> (`~/projects/deploy.sh` → `cluster_plan.py`) installs nothing from this repo on any host:
+>
+> - NATS worker — its NATS hub on M₁ (`factory-nats`) was unreachable from M₂, then
+>   stopped and masked on 2026-11-30 (#153);
+> - LiteLLM proxy `:18091` — retired by operator decision; its only documented client was
+>   the NATS worker (#156).
+>
+> The manifest only drives the planner: it neither stops nor removes units already
+> installed on a host. Host-side state (stopped units, files parked as `.disabled`) is
+> recorded in projects-meta `ssot/hosts.ssot.md`, not here. The M₁ cloud gateway (below)
+> has been stopped since 2026-09-05. Sections 1–6 are kept as reference for a re-enable:
+> start at [§ 0](#0-re-enabling).
+
 llmCLI ships **two** Quadlet units, both for the M₂ local GPU worker (`llm-worker`):
 
-| Service | Unit | Host role | Port |
-|---|---|---|---|
-| LiteLLM proxy (M₂ local hybrid) | `llmcli.container` | `llm-worker` (M₂) | 18091 |
-| NATS worker | `llmcli-nats-worker.container` | `llm-worker` only | — (host network) |
+| Service | Unit | Host role | Port | State |
+|---|---|---|---|---|
+| LiteLLM proxy (M₂ local hybrid) | `llmcli.container` | `llm-worker` (M₂) | 18091 | disabled 2026-11-30 (#156) |
+| NATS worker | `llmcli-nats-worker.container` | `llm-worker` only | — (host network) | disabled 2026-11-30 (#153) |
 
-> **The M₁ cloud gateway moved to roxabi-factory.** The always-on M₁ cloud gateway —
+> **The M₁ cloud gateway moved to roxabi-factory, now archived.** The M₁ cloud gateway —
 > the LiteLLM proxy (cloud passthrough) plus the xAI/Grok forwarder
 > (`llmcli-xai-forwarder`, :18645) and Fireworks forwarder (`llmcli-fw-forwarder`,
-> :18646) — is now deployed and converged by **roxabi-factory**
+> :18646) — was deployed by **roxabi-factory**
 > (`roxabi-factory/deploy/quadlet/llmcli*.container`, `host_roles=["factory-hub"]`).
+> That stack has been stopped on M₁ since 2026-09-05 and roxabi-factory is archived.
 > The image (`ghcr.io/roxabi/llmcli`) and the forwarder code
-> (`src/llmcli/proxy_forwarder/`, `src/llmcli/auth/`) remain owned here — factory
-> reuses the published image, pinned by digest. The forwarder operational sections
-> below (enable / health / rotate) still describe how those factory-deployed units
-> behave; run their `systemctl --user` commands on M₁.
+> (`src/llmcli/proxy_forwarder/`, `src/llmcli/auth/`) remain owned here. The forwarder
+> sections below describe how those units behaved; they run nowhere today.
+
+---
+
+## 0. Re-enabling
+
+Re-enable the **proxy first**: the worker sends its completions to it
+(`LLMCLI_LITELLM_URL=http://localhost:18091/v1` in `llmcli-nats-worker.container`) and
+returns `upstream.unavailable` when nothing listens there.
+
+1. In `deploy/quadlet.toml`, remove `disabled = true` from `[component.proxy]` (and from
+   `[component.worker]` if the worker comes back too), by PR against `staging`.
+2. After the merge, update the host's deployment checkout — `deploy.sh` reads the local
+   manifest and never fetches: `git -C ~/projects/roxabi/llmCLI pull --ff-only`.
+3. Make sure the target host has the `llm-worker` role in `~/projects/hosts.toml`
+   (projects-meta).
+4. Proxy prerequisites:
+   - the unit joins `roxabi.network` (`Network=roxabi.network`), which this repo does not
+     ship (it belonged to roxabi-factory). If the host's network unit was parked as
+     `~/.config/containers/systemd/roxabi.network.disabled`, rename it back to
+     `roxabi.network`;
+   - secret `llmcli-litellm-key` (§ 1.1) and `~/.roxabi/llmcli/env/proxy.env` (§ 1.3).
+5. Worker prerequisites (worker only):
+   - a working proxy on `:18091` (health check in § 2);
+   - a reachable, compatible NATS hub in `LLMCLI_NATS_URL` (`worker.env`) and the
+     `llmcli-nats-worker` NKEY secret (§ 1.1). The archived roxabi-factory hub
+     (`factory-nats`) is not a reactivation target;
+   - an NVIDIA CDI spec exposing the GPU: `nvidia-ctk cdi list` must list
+     `nvidia.com/gpu=all`; only if it does not, regenerate it
+     (`sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`).
+6. Install **only the selected units**. `cd ~/projects && ./deploy.sh` installs exactly
+   the enabled components; un-parking (`mv <unit>.container.disabled <unit>.container`)
+   or `install -m 644 deploy/quadlet/<unit>.container ~/.config/containers/systemd/`
+   work per unit. Do not use `./deploy/install.sh` or `make install-quadlet` (§ 1.2) for a
+   partial restore: both copy **both** units whatever the manifest says, and both units
+   carry `WantedBy=default.target`, so the other one would start at the next boot.
+7. `systemctl --user daemon-reload`, start the proxy, check its health (§ 2), then start
+   the worker if it was restored (§ 1.4).
 
 ---
 
@@ -50,7 +101,7 @@ rm /tmp/llm-worker.seed   # wipe temp copy
 ### 1.2 Install
 
 ```bash
-cd ~/projects/llmCLI
+cd ~/projects/roxabi/llmCLI
 ./deploy/install.sh
 ```
 
@@ -90,7 +141,7 @@ $EDITOR ~/.roxabi/llmcli/env/worker.env
 ### 1.4 Start services
 
 ```bash
-# Proxy (all hosts)
+# Proxy (llm-worker hosts)
 systemctl --user start llmcli
 
 # Worker (llm-worker hosts only)
@@ -197,7 +248,7 @@ systemctl --user restart llmcli-nats-worker
 
 ## Fireworks forwarder (`llmcli-fw-forwarder`)
 
-> **M₁ (roxabituwer / factory-hub host) only.** The Fireworks forwarder Quadlet runs on M₁.
+> **M₁ (roxabituwer / factory-hub host) only.** The Fireworks forwarder Quadlet ran on M₁, deployed by roxabi-factory; stopped since 2026-09-05.
 
 The `llmcli-fw-forwarder` Quadlet forwards requests to the Fireworks native
 Anthropic-compatible endpoint. It is **keyless from the client side** — it injects
@@ -273,7 +324,7 @@ Expected:
 
 ## xAI OAuth setup
 
-> **M₁ (roxabituwer / factory-hub host) only.** The xAI forwarder Quadlet runs on M₁.
+> **M₁ (roxabituwer / factory-hub host) only.** The xAI forwarder Quadlet ran on M₁, deployed by roxabi-factory; stopped since 2026-09-05.
 > These steps must be performed on that host, not inside a container.
 
 The `llmcli-xai-forwarder` Quadlet forwards requests from the LiteLLM proxy (`:18091`) to
@@ -490,16 +541,13 @@ podman exec llmcli llmcli proxy --config-out /dev/stdout
 
 ### roxabituwer (M₁) — always-on prod
 
-- Linger already enabled (lyra requires it)
-- Worker model: `qwen3-8b` (RTX 3080, 10 GB VRAM)
-- Drop-in to pin model: `~/.config/containers/systemd/llmcli-nats-worker.container.d/model.conf`
-  ```ini
-  [Container]
-  Environment=LLMCLI_MODEL=qwen3-8b
-  ```
+- Not an `llm-worker` host: its 10 GB of VRAM go to voiceCLI. The llmCLI units it ran (cloud
+  gateway + forwarders) were roxabi-factory's, stopped since 2026-09-05.
 
 ### roxabitower (M₂) — dev / on-demand
 
+- Both components disabled in the manifest since 2026-11-30 (see the status at the top);
+  host-side state → projects-meta `ssot/hosts.ssot.md`.
 - Enable linger if needed: `loginctl enable-linger $USER`
 - Worker model: `qwen3.6-35b-a3b-tq3` (RTX 5070 Ti, 16 GB VRAM)
 - Drop-in: `Environment=LLMCLI_MODEL=qwen3.6-35b-a3b-tq3`
@@ -512,8 +560,8 @@ podman exec llmcli llmcli proxy --config-out /dev/stdout
 |---|---|
 | `deploy/quadlet/llmcli.container` | Proxy Quadlet unit |
 | `deploy/quadlet/llmcli-nats-worker.container` | Worker Quadlet unit |
-| `deploy/quadlet/llmcli-xai-forwarder.container` | xAI OAuth forwarder Quadlet unit (M₁ only) |
-| `deploy/quadlet/llmcli-fw-forwarder.container` | Fireworks system-user relabel forwarder Quadlet unit (M₁ only) |
+| `deploy/quadlet/llmcli-xai-forwarder.container` | xAI OAuth forwarder Quadlet unit — moved to roxabi-factory (archived), no longer in this repo |
+| `deploy/quadlet/llmcli-fw-forwarder.container` | Fireworks system-user relabel forwarder Quadlet unit — moved to roxabi-factory (archived), no longer in this repo |
 | `deploy/quadlet.toml` | Manifest (components, host_roles, secrets) |
 | `deploy/install.sh` | Idempotent install script |
 | `deploy/proxy.env.example` | Proxy env template (keys + optional OTel block) |
