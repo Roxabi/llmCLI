@@ -88,15 +88,21 @@ missing. The hub must authorize this operator identity: the worker's own NKEY se
 
 ### Target host
 
-A lifecycle request carries a target hostname, by default the local one. The worker
-answers only when it matches its own hostname, read inside the container; the Quadlet sets
-no `HostName=`, so it may differ from the host's. Address every worker with `--fleet`, or
-pass the worker container's hostname with `--host`:
+`swap`, `stop`, `status` and `list` carry a target hostname, by default the local one. The
+worker answers only when it matches its own hostname, read inside the container; the
+Quadlet sets no `HostName=`, so it may differ from the host's. On the worker host, pass the
+container's hostname with `--host`:
 
 ```bash
-llmcli swap --fleet qwen3_6-35b-a3b-tq3
-llmcli status --fleet
+WORKER_HOST=$(podman container inspect --format '{{.Config.Hostname}}' llmcli-nats-worker)
+llmcli swap --host "$WORKER_HOST" qwen3_6-35b-a3b-tq3
+llmcli status --host "$WORKER_HOST"
 ```
+
+`--fleet` (on `swap`, `status`, `list`) addresses every worker on the hub: a fleet `swap`
+replaces the running model on each worker that has the requested one, so keep it for
+deliberate fleet-wide operations. `reload-catalog` accepts `--host` but ignores it and
+always reaches every worker.
 
 ## Verification
 

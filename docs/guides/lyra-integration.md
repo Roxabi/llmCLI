@@ -115,8 +115,9 @@ model. The stack is dormant since 2026-11-30, so on M₂:
    ([remote-worker.md § Operator CLI NATS config](../deploy/remote-worker.md#operator-cli-nats-config)):
 
    ```bash
-   llmcli swap --fleet qwen3_6-35b-a3b-tq3
-   llmcli status --fleet
+   WORKER_HOST=$(podman container inspect --format '{{.Config.Hostname}}' llmcli-nats-worker)
+   llmcli swap --host "$WORKER_HOST" qwen3_6-35b-a3b-tq3
+   llmcli status --host "$WORKER_HOST"
    ```
 
 ---

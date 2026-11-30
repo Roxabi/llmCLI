@@ -15,8 +15,9 @@ llmcli pull qwen3_6-35b-a3b-tq3             # download model into HF hub cache
 Serving is **dormant**: the Quadlet units (LiteLLM proxy on `:18091`, NATS worker) are disabled since 2026-11-30. To serve again, restore them with [docs/QUADLET-DEPLOYMENT.md § 0](docs/QUADLET-DEPLOYMENT.md#0-re-enabling) (proxy first and healthy, then the worker), then load a model: the worker launches `llama-server` on `swap`, not at start. `swap` is a NATS request from the operator CLI, which needs the hub URL, operator credentials and a target the worker answers to — see [docs/deploy/remote-worker.md § Operator CLI NATS config](docs/deploy/remote-worker.md#operator-cli-nats-config):
 
 ```bash
-llmcli swap --fleet qwen3_6-35b-a3b-tq3     # the worker launches llama-server for this model
-llmcli status --fleet
+WORKER_HOST=$(podman container inspect --format '{{.Config.Hostname}}' llmcli-nats-worker)
+llmcli swap --host "$WORKER_HOST" qwen3_6-35b-a3b-tq3   # the worker launches llama-server for this model
+llmcli status --host "$WORKER_HOST"
 curl localhost:8091/v1/chat/completions -d '{"model":"...","messages":[...]}'
 ```
 
