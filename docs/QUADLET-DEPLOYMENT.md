@@ -5,18 +5,20 @@ description: State, re-enable procedure, and operations reference for the llmCLI
 
 # llmCLI Quadlet Deployment Runbook
 
-> **Status (2026-11-30): the whole llmCLI Quadlet stack is disabled.** Both components
-> of `deploy/quadlet.toml` carry `disabled = true`, so the fleet planner
+> **Status (2026-11-30): the whole llmCLI Quadlet stack is disabled in the manifest.**
+> Both components of `deploy/quadlet.toml` carry `disabled = true`, so the fleet planner
 > (`~/projects/deploy.sh` → `cluster_plan.py`) installs nothing from this repo on any host:
 >
-> - NATS worker — its NATS hub on M₁ has been down since 2026-09-05 (#153);
+> - NATS worker — its NATS hub on M₁ (`factory-nats`) was unreachable from M₂, then
+>   stopped and masked on 2026-11-30 (#153);
 > - LiteLLM proxy `:18091` — retired by operator decision; its only documented client was
 >   the NATS worker (#156).
 >
-> On M₂ both units are stopped and parked as
-> `~/.config/containers/systemd/<unit>.container.disabled`; secrets, env files and the
-> image were kept. The M₁ cloud gateway (below) has been stopped since 2026-09-05.
-> Sections 1–6 are kept as reference for a re-enable: start at [§ 0](#0-re-enabling).
+> The manifest only drives the planner: it neither stops nor removes units already
+> installed on a host. Host-side state (stopped units, files parked as `.disabled`) is
+> recorded in projects-meta `ssot/hosts.ssot.md`, not here. The M₁ cloud gateway (below)
+> has been stopped since 2026-09-05. Sections 1–6 are kept as reference for a re-enable:
+> start at [§ 0](#0-re-enabling).
 
 llmCLI ships **two** Quadlet units, both for the M₂ local GPU worker (`llm-worker`):
 
@@ -39,24 +41,38 @@ llmCLI ships **two** Quadlet units, both for the M₂ local GPU worker (`llm-wor
 
 ## 0. Re-enabling
 
-1. In `deploy/quadlet.toml`, remove `disabled = true` from `[component.proxy]` and/or
-   `[component.worker]` (PR against `staging`).
-2. Give the target host the `llm-worker` role in `~/projects/hosts.toml` (projects-meta).
-3. Proxy only: the unit joins `roxabi.network` (`Network=roxabi.network`), which this repo
-   does not ship (it belonged to roxabi-factory). On M₂ the network unit is parked:
-   `mv ~/.config/containers/systemd/roxabi.network.disabled ~/.config/containers/systemd/roxabi.network`.
-4. Check that the secrets (`podman secret ls | grep llmcli`, § 1.1) and env files
-   (`~/.roxabi/llmcli/env/{proxy,worker}.env`, § 1.3) are still there.
-5. Install the units: `cd ~/projects && ./deploy.sh` on the host (installs only the
-   enabled components), or un-park them
-   (`mv <unit>.container.disabled <unit>.container`). `./deploy/install.sh` and
-   `make install-quadlet` (§ 1.2) copy **both** units, whatever the manifest says.
-6. `systemctl --user daemon-reload`, then start the units (§ 1.4).
+Re-enable the **proxy first**: the worker sends its completions to it
+(`LLMCLI_LITELLM_URL=http://localhost:18091/v1` in `llmcli-nats-worker.container`) and
+returns `upstream.unavailable` when nothing listens there.
 
-The worker also needs a reachable NATS hub (`LLMCLI_NATS_URL` in `worker.env`) and a
-valid NVIDIA CDI spec on the host
-(`sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`); M₂ had neither on
-2026-11-30.
+1. In `deploy/quadlet.toml`, remove `disabled = true` from `[component.proxy]` (and from
+   `[component.worker]` if the worker comes back too), by PR against `staging`.
+2. After the merge, update the host's deployment checkout — `deploy.sh` reads the local
+   manifest and never fetches: `git -C ~/projects/roxabi/llmCLI pull --ff-only`.
+3. Make sure the target host has the `llm-worker` role in `~/projects/hosts.toml`
+   (projects-meta).
+4. Proxy prerequisites:
+   - the unit joins `roxabi.network` (`Network=roxabi.network`), which this repo does not
+     ship (it belonged to roxabi-factory). If the host's network unit was parked as
+     `~/.config/containers/systemd/roxabi.network.disabled`, rename it back to
+     `roxabi.network`;
+   - secret `llmcli-litellm-key` (§ 1.1) and `~/.roxabi/llmcli/env/proxy.env` (§ 1.3).
+5. Worker prerequisites (worker only):
+   - a working proxy on `:18091` (health check in § 2);
+   - a reachable, compatible NATS hub in `LLMCLI_NATS_URL` (`worker.env`) and the
+     `llmcli-nats-worker` NKEY secret (§ 1.1). The archived roxabi-factory hub
+     (`factory-nats`) is not a reactivation target;
+   - an NVIDIA CDI spec exposing the GPU: `nvidia-ctk cdi list` must list
+     `nvidia.com/gpu=all`; only if it does not, regenerate it
+     (`sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`).
+6. Install **only the selected units**. `cd ~/projects && ./deploy.sh` installs exactly
+   the enabled components; un-parking (`mv <unit>.container.disabled <unit>.container`)
+   or `install -m 644 deploy/quadlet/<unit>.container ~/.config/containers/systemd/`
+   work per unit. Do not use `./deploy/install.sh` or `make install-quadlet` (§ 1.2) for a
+   partial restore: both copy **both** units whatever the manifest says, and both units
+   carry `WantedBy=default.target`, so the other one would start at the next boot.
+7. `systemctl --user daemon-reload`, start the proxy, check its health (§ 2), then start
+   the worker if it was restored (§ 1.4).
 
 ---
 
@@ -125,7 +141,7 @@ $EDITOR ~/.roxabi/llmcli/env/worker.env
 ### 1.4 Start services
 
 ```bash
-# Proxy (all hosts)
+# Proxy (llm-worker hosts)
 systemctl --user start llmcli
 
 # Worker (llm-worker hosts only)
@@ -530,7 +546,8 @@ podman exec llmcli llmcli proxy --config-out /dev/stdout
 
 ### roxabitower (M₂) — dev / on-demand
 
-- Both units disabled and parked since 2026-11-30 (see the status at the top).
+- Both components disabled in the manifest since 2026-11-30 (see the status at the top);
+  host-side state → projects-meta `ssot/hosts.ssot.md`.
 - Enable linger if needed: `loginctl enable-linger $USER`
 - Worker model: `qwen3.6-35b-a3b-tq3` (RTX 5070 Ti, 16 GB VRAM)
 - Drop-in: `Environment=LLMCLI_MODEL=qwen3.6-35b-a3b-tq3`
@@ -543,8 +560,8 @@ podman exec llmcli llmcli proxy --config-out /dev/stdout
 |---|---|
 | `deploy/quadlet/llmcli.container` | Proxy Quadlet unit |
 | `deploy/quadlet/llmcli-nats-worker.container` | Worker Quadlet unit |
-| `deploy/quadlet/llmcli-xai-forwarder.container` | xAI OAuth forwarder Quadlet unit (M₁ only) |
-| `deploy/quadlet/llmcli-fw-forwarder.container` | Fireworks system-user relabel forwarder Quadlet unit (M₁ only) |
+| `deploy/quadlet/llmcli-xai-forwarder.container` | xAI OAuth forwarder Quadlet unit — moved to roxabi-factory (archived), no longer in this repo |
+| `deploy/quadlet/llmcli-fw-forwarder.container` | Fireworks system-user relabel forwarder Quadlet unit — moved to roxabi-factory (archived), no longer in this repo |
 | `deploy/quadlet.toml` | Manifest (components, host_roles, secrets) |
 | `deploy/install.sh` | Idempotent install script |
 | `deploy/proxy.env.example` | Proxy env template (keys + optional OTel block) |

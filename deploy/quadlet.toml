@@ -8,9 +8,9 @@ uid = 1502
 
 # LiteLLM proxy (:18091) — disabled 2026-11-30 (#156), retired by operator decision: its
 # only documented client was the NATS worker below (#153). disabled = true: the unit
-# stays in deploy/quadlet/ for manual opt-in (make install-quadlet / deploy/install.sh);
-# the fleet planner skips it. The unit joins roxabi.network, which this repo does not
-# ship (it belonged to roxabi-factory): restore it on the host before a re-enable.
+# stays in deploy/quadlet/ for a manual opt-in (docs/QUADLET-DEPLOYMENT.md § 0); the
+# fleet planner skips it. The unit joins roxabi.network, which this repo does not ship
+# (it belonged to roxabi-factory): restore it on the host before a re-enable.
 [component.proxy]
 container = "llmcli.container"
 required_secrets = ["llmcli-litellm-key"]
@@ -19,10 +19,10 @@ host_roles = ["llm-worker"]
 disabled = true
 
 # NATS worker — disabled 2026-11-30 (#153). It consumes lyra.llm.generate.request from
-# the NATS hub, shut down since 2026-09-05 (roxabi-factory archived); the unit had been
-# failing on M₂ since the 2026-11-23 boot. disabled = true: the unit stays in
-# deploy/quadlet/ for manual opt-in (make install-quadlet / deploy/install.sh); the
-# fleet planner (deploy.sh / cluster_plan.py) skips it.
+# the roxabi-factory NATS hub (factory-nats, M₁), unreachable from M₂ and then stopped and
+# masked on 2026-11-30 (roxabi-factory archived); the unit had been failing on M₂ since
+# the 2026-11-23 boot. disabled = true: the unit stays in deploy/quadlet/ for a manual
+# opt-in (docs/QUADLET-DEPLOYMENT.md § 0); the fleet planner skips it.
 [component.worker]
 container = "llmcli-nats-worker.container"
 required_secrets = ["llmcli-nats-worker", "llmcli-litellm-key"]

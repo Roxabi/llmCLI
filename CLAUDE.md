@@ -31,10 +31,10 @@ axial rule: engines are thin leaves composing stage primitives from `engines/_co
 
 **Quadlet stack disabled (2026-11-30).** Both components of `deploy/quadlet.toml` carry `disabled = true`, so the fleet planner (`~/projects/deploy.sh` → `cluster_plan.py`) plans no llmCLI unit on any host:
 
-- NATS worker (`llmcli-nats-worker`) — disabled by #153: its NATS hub on M₁ has been down since 2026-09-05.
+- NATS worker (`llmcli-nats-worker`) — disabled by #153: its NATS hub on M₁ (`factory-nats`) was unreachable from M₂, then stopped and masked on 2026-11-30.
 - LiteLLM proxy (`llmcli`, `:18091`) — disabled by #156, retired by operator decision: its only documented client was the NATS worker.
 
-On M₂ both units are stopped and parked as `~/.config/containers/systemd/<unit>.container.disabled`; the `.container` files stay in `deploy/quadlet/` for a manual opt-in. Re-enable → [docs/QUADLET-DEPLOYMENT.md § 0](docs/QUADLET-DEPLOYMENT.md#0-re-enabling).
+The manifest only drives the planner: it neither stops nor removes units already installed on a host. Host-side state (stopped units, files parked as `.disabled`) is recorded in projects-meta `ssot/hosts.ssot.md`. The `.container` files stay in `deploy/quadlet/` for a manual opt-in. Re-enable → [docs/QUADLET-DEPLOYMENT.md § 0](docs/QUADLET-DEPLOYMENT.md#0-re-enabling).
 
 Last deployed layout, for reference:
 
@@ -43,7 +43,7 @@ Last deployed layout, for reference:
 | `roxabituwer` (M₁, prod 24/7) | RTX 3080 | 10 GB (saturée voiceCLI STT+TTS) | LiteLLM proxy cloud passthrough + xAI/Fireworks forwarders, deployed by roxabi-factory — ¬local inference, ¬`llm-worker` | stopped since 2026-09-05 (roxabi-factory archived) |
 | `roxabitower` (M₂, dev on-demand) | RTX 5070 Ti | 16 GB | LiteLLM proxy + NATS worker local inference (`llm-worker`) | both disabled 2026-11-30 (#153, #156) |
 
-**Cloud gateway → roxabi-factory, archived**: on 2026-07-01 the M₁ cloud gateway (LiteLLM proxy cloud-passthrough + `llmcli-xai-forwarder`/`llmcli-fw-forwarder`) moved to **roxabi-factory** (`host_roles=["factory-hub"]`). That stack has been stopped on M₁ since 2026-09-05 and roxabi-factory is archived. This repo's manifest only ever covered the **M₂ local worker + its local proxy** (`llm-worker`). The image (`ghcr.io/roxabi/llmcli`) and forwarder code (`src/llmcli/proxy_forwarder/`, `src/llmcli/auth/`) stay here.
+**Cloud gateway → roxabi-factory, archived**: on 2026-07-01 the M₁ cloud gateway (LiteLLM proxy cloud-passthrough + `llmcli-xai-forwarder`/`llmcli-fw-forwarder`) moved to **roxabi-factory** (`host_roles=["factory-hub"]`). That stack has been stopped on M₁ since 2026-09-05 and roxabi-factory is archived. Since that move, this repo's manifest has covered only the **M₂ local worker + its local proxy** (`llm-worker`). The image (`ghcr.io/roxabi/llmcli`) and forwarder code (`src/llmcli/proxy_forwarder/`, `src/llmcli/auth/`) stay here.
 
 Per-host catalog at `~/.roxabi/llmcli/llmcli.toml`. M₁ catalog = cloud specs (engine="remote"). M₂ catalog = mix cloud + local llama.cpp specs.
 
