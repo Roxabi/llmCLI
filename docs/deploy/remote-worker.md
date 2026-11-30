@@ -79,6 +79,25 @@ on a remote worker host with no local NATS broker, you will see a timeout or con
 error (see [Tailnet IP vs FQDN inside container](#tailnet-ip-vs-fqdn-inside-container)
 for the correct IP to use).
 
+### Operator credentials
+
+The operator CLI authenticates to the hub with an NKEY seed read from
+`~/.roxabi/llmcli/nkeys/operator.creds`, and exits before connecting when that file is
+missing. The hub must authorize this operator identity: the worker's own NKEY secret
+(`llmcli-nats-worker`) does not cover the CLI.
+
+### Target host
+
+A lifecycle request carries a target hostname, by default the local one. The worker
+answers only when it matches its own hostname, read inside the container; the Quadlet sets
+no `HostName=`, so it may differ from the host's. Address every worker with `--fleet`, or
+pass the worker container's hostname with `--host`:
+
+```bash
+llmcli swap --fleet qwen3_6-35b-a3b-tq3
+llmcli status --fleet
+```
+
 ## Verification
 
 ```bash

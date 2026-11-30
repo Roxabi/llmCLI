@@ -109,12 +109,14 @@ model. The stack is dormant since 2026-11-30, so on M₂:
 1. Restore the proxy, then the NATS worker, with
    [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling): proxy healthy
    before the worker starts.
-2. Load the model — the worker launches `llama-server` on `swap`, not at start. The
-   operator CLI needs [`[nats].url`](../deploy/remote-worker.md#operator-cli-nats-config):
+2. Load the model — the worker launches `llama-server` on `swap`, not at start. `swap` is
+   a NATS request from the operator CLI, which needs the hub URL, operator credentials and
+   a target the worker answers to
+   ([remote-worker.md § Operator CLI NATS config](../deploy/remote-worker.md#operator-cli-nats-config)):
 
    ```bash
-   llmcli swap qwen3_6-35b-a3b-tq3
-   llmcli status
+   llmcli swap --fleet qwen3_6-35b-a3b-tq3
+   llmcli status --fleet
    ```
 
 ---

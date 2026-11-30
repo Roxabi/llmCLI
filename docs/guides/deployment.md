@@ -559,8 +559,10 @@ podman pull ghcr.io/roxabi/llmcli:staging && systemctl --user restart llmcli
 
 The env file lives at `~/.roxabi/llmcli/env/proxy.env` (chmod 600). `./deploy/install.sh`
 creates this stub idempotently — it **never** overwrites an existing file — but it also
-installs the worker unit. For a proxy-only restore, create it by hand with
-`install -m 600 /dev/null ~/.roxabi/llmcli/env/proxy.env` and fill it from this template:
+installs the worker unit. For a proxy-only restore, create it by hand **only if it is
+missing** (an existing file holds the provider keys):
+`[ -e ~/.roxabi/llmcli/env/proxy.env ] || install -m 600 /dev/null ~/.roxabi/llmcli/env/proxy.env`,
+then fill it from this template:
 
 ```bash
 # ~/.roxabi/llmcli/env/proxy.env — chmod 600
@@ -589,7 +591,7 @@ journalctl --user -u llmcli --since today  # today's log
 
 | Failure | Symptom | Recovery |
 |---|---|---|
-| `~/.roxabi/llmcli/env/proxy.env` missing | `daemon-reload` warns; `start` fails with `EnvironmentFile not found` | recreate it from the [template](#env-file-template) (`install -m 600 /dev/null …`, then fill it); `./deploy/install.sh` does it too but also installs the worker unit |
+| `~/.roxabi/llmcli/env/proxy.env` missing | `daemon-reload` warns; `start` fails with `EnvironmentFile not found` | recreate it from the [template](#env-file-template) (`[ -e … ] \|\| install -m 600 /dev/null …`, then fill it); `./deploy/install.sh` does it too but also installs the worker unit |
 | `LLMCLI_API_KEY` or provider key empty | `llmcli proxy` exits 1; `RestartForceExitStatus=1` suppresses restart — unit enters `failed` immediately with no retry burn-up | populate env file, `systemctl --user reset-failed llmcli && systemctl --user start llmcli` |
 | `litellm` missing in image | `llmcli proxy` exits 127 ("litellm binary not found"); `RestartForceExitStatus=127` suppresses restart — unit `failed` immediately | rebuild image locally with `deploy/Dockerfile.llm` OR wait for CI rebuild |
 | Image not present + no network on M₁ | `podman` run fails (no pull source) | `podman pull ghcr.io/roxabi/llmcli:staging` on host first, OR local `podman build` from this repo |
