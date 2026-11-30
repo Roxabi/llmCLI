@@ -1,16 +1,24 @@
 ---
 title: Production Deployment Runbook
-description: Step-by-step guide for deploying llmCLI to roxabituwer (Ubuntu Server, RTX 3080, always-on) and roxabitower (dev, RTX 5070 Ti, on-demand) via Podman Quadlet.
+description: Step-by-step guide for deploying llmCLI to roxabituwer (Ubuntu Server, RTX 3080, always-on) and roxabitower (dev, RTX 5070 Ti, on-demand) via Podman Quadlet. Dormant since 2026-11-30 (stack disabled); kept as reference for a re-enable.
 ---
 
 # Production Deployment Runbook
 
+> **Dormant since 2026-11-30.** Both Quadlet components carry `disabled = true` in
+> `deploy/quadlet.toml` — NATS worker (#153), LiteLLM proxy `:18091` (#156) — so the fleet
+> planner installs nothing from this repo on any host. The llmCLI units M₁ ran (cloud
+> gateway + forwarders) belonged to roxabi-factory, stopped since 2026-09-05 and archived.
+> This runbook is kept as reference: re-enable through
+> [`docs/QUADLET-DEPLOYMENT.md` § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling), which takes
+> precedence over the steps below where they differ (proxy first, selected units only).
+
 llmCLI ships two Quadlet services managed by user-systemd (Podman rootless):
 
-| Service | Unit | Host | Port |
-|---|---|---|---|
-| LiteLLM proxy | `llmcli.container` | all hosts | 18091 |
-| NATS worker | `llmcli-nats-worker.container` | `llm-worker` role (M₁ + M₂) | — (host network) |
+| Service | Unit | Host | Port | State |
+|---|---|---|---|---|
+| LiteLLM proxy | `llmcli.container` | `llm-worker` role (M₂) | 18091 | disabled 2026-11-30 (#156) |
+| NATS worker | `llmcli-nats-worker.container` | `llm-worker` role (M₂) | — (host network) | disabled 2026-11-30 (#153) |
 
 For the full runbook (secret rotation, diagnostics, drop-ins) see
 [`docs/QUADLET-DEPLOYMENT.md`](../QUADLET-DEPLOYMENT.md).
@@ -26,9 +34,12 @@ For the full runbook (secret rotation, diagnostics, drop-ins) see
 | GPU | RTX 3080 — 10 GB | RTX 5070 Ti — 16 GB |
 | Role | always-on hub | on-demand dev |
 | Linger | yes (lyra requires it) | enable if needed |
-| Worker model | qwen3-8b | qwen3.6-35b-a3b-tq3 |
+| Worker model | — (not an `llm-worker` host: VRAM goes to voiceCLI) | qwen3.6-35b-a3b-tq3 |
 | Log | `journalctl --user -u llmcli` | same |
 | Data dir | `~/.roxabi/llmcli/` | `~/.roxabi/llmcli/` |
+
+The M₁ column is historical: M₁ serves no local model, and the llmCLI units it ran belonged
+to the roxabi-factory gateway (archived).
 
 ---
 
@@ -155,7 +166,9 @@ cd ~/projects/llmCLI
 
 This installs both Quadlet units to `~/.config/containers/systemd/`, creates
 stub env files at `~/.roxabi/llmcli/env/{proxy,worker}.env`, and runs
-`systemctl --user daemon-reload`.
+`systemctl --user daemon-reload`. Do not use it to restore a single unit: both units
+carry `WantedBy=default.target`, so the other one would start at the next boot — see
+[`QUADLET-DEPLOYMENT.md` § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling), step 6.
 
 ### 4.3 Populate env files
 
@@ -228,7 +241,7 @@ Expected proxy state: `Active: active (running)` in `systemctl --user status llm
 
 ## 6. Register with LiteLLM Proxy
 
-The proxy is already running at `:18091` via the Quadlet. No additional
+Once re-enabled, the proxy runs at `:18091` via the Quadlet. No additional
 registration step is needed — `llmcli proxy` builds the LiteLLM config from
 the catalog at startup.
 
@@ -277,7 +290,8 @@ systemctl --user restart llmcli
 systemctl --user restart llmcli-nats-worker
 ```
 
-Or from the dev host:
+Or from the dev host (historical: M₁'s `llmcli` unit belonged to the roxabi-factory gateway,
+stopped since 2026-09-05 and archived):
 
 ```bash
 ssh roxabituwer 'podman pull ghcr.io/roxabi/llmcli:staging && systemctl --user restart llmcli'
@@ -292,6 +306,8 @@ journalctl --user -u llmcli-nats-worker -f        # worker live tail
 ```
 
 ### Remote management from roxabitower
+
+Historical, same as above: M₁ no longer runs an `llmcli` unit.
 
 ```bash
 ssh roxabituwer 'systemctl --user status llmcli'
@@ -499,8 +515,10 @@ shutdown while preventing the process from hanging indefinitely on an unresponsi
 
 ### When to use this
 
-Use this path for production deployments on M₁ (roxabituwer) and for development on M₂
-(roxabitower) when you want `llmcli proxy` to start automatically and survive reboots.
+This path served M₂ (roxabitower) until 2026-11-30; it is dormant since — re-enable →
+[§ 0](../QUADLET-DEPLOYMENT.md#0-re-enabling). The M₁ (roxabituwer) proxy belonged to the
+roxabi-factory gateway, archived. Use it when you want `llmcli proxy` to start automatically
+and survive reboots.
 User-systemd owns the lifecycle: `systemctl --user start/restart/stop/status llmcli`.
 If you only need a quick one-off run or are troubleshooting the proxy interactively, use the
 foreground invocation described in the
@@ -516,8 +534,10 @@ tag so the Quadlet picks it up without any unit-file change:
 ```bash
 # On the dev host (roxabitower) before the PR merges:
 podman build -t ghcr.io/roxabi/llmcli:staging -f deploy/Dockerfile.llm .
-./deploy/install.sh
-$EDITOR ~/.roxabi/llmcli/env/proxy.env   # fill in keys
+# Proxy unit only — ./deploy/install.sh would also install the worker (QUADLET-DEPLOYMENT.md § 0)
+install -m 644 deploy/quadlet/llmcli.container ~/.config/containers/systemd/
+$EDITOR ~/.roxabi/llmcli/env/proxy.env   # fill in keys (chmod 600, template below)
+systemctl --user daemon-reload
 systemctl --user start llmcli
 ```
 
@@ -538,7 +558,11 @@ podman pull ghcr.io/roxabi/llmcli:staging && systemctl --user restart llmcli
 ### Env file template
 
 The env file lives at `~/.roxabi/llmcli/env/proxy.env` (chmod 600). `./deploy/install.sh`
-creates this stub idempotently — it **never** overwrites an existing file:
+creates this stub idempotently — it **never** overwrites an existing file — but it also
+installs the worker unit. For a proxy-only restore, create it by hand **only if it is
+missing** (an existing file holds the provider keys):
+`[ -e ~/.roxabi/llmcli/env/proxy.env ] || install -m 600 /dev/null ~/.roxabi/llmcli/env/proxy.env`,
+then fill it from this template:
 
 ```bash
 # ~/.roxabi/llmcli/env/proxy.env — chmod 600
@@ -567,7 +591,7 @@ journalctl --user -u llmcli --since today  # today's log
 
 | Failure | Symptom | Recovery |
 |---|---|---|
-| `~/.roxabi/llmcli/env/proxy.env` missing | `daemon-reload` warns; `start` fails with `EnvironmentFile not found` | `./deploy/install.sh` recreates stub |
+| `~/.roxabi/llmcli/env/proxy.env` missing | `daemon-reload` warns; `start` fails with `EnvironmentFile not found` | recreate it from the [template](#env-file-template) (`[ -e … ] \|\| install -m 600 /dev/null …`, then fill it); `./deploy/install.sh` does it too but also installs the worker unit |
 | `LLMCLI_API_KEY` or provider key empty | `llmcli proxy` exits 1; `RestartForceExitStatus=1` suppresses restart — unit enters `failed` immediately with no retry burn-up | populate env file, `systemctl --user reset-failed llmcli && systemctl --user start llmcli` |
 | `litellm` missing in image | `llmcli proxy` exits 127 ("litellm binary not found"); `RestartForceExitStatus=127` suppresses restart — unit `failed` immediately | rebuild image locally with `deploy/Dockerfile.llm` OR wait for CI rebuild |
 | Image not present + no network on M₁ | `podman` run fails (no pull source) | `podman pull ghcr.io/roxabi/llmcli:staging` on host first, OR local `podman build` from this repo |
@@ -727,6 +751,9 @@ to the Quadlet-managed `llmcli proxy`:
 8. **Migrate Claude Code aliases** — point `~/.bash_aliases` `_cc_fireworks()` /
    `_cc_nvidia()` / `cccc` / `cnd` to `127.0.0.1:18091` (and `/fw-anthropic` for the
    Fireworks pass-through if you use it). See issue #52 for the full alias migration.
+   The operator's `:18091` aliases (`cnd`/`ccd`/`cnfk`/`ccfk`) were commented out on
+   2026-11-30 in `Roxabi/roxabi-claude-config` (`00aeef9`); restore them only against a
+   re-enabled proxy.
 
 9. **Retire `:4000`** —
    ```bash

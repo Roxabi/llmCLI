@@ -1,5 +1,12 @@
 # Remote Worker Deployment
 
+> **Dormant since 2026-11-30.** The NATS worker is disabled in `deploy/quadlet.toml` (#153),
+> and so is the LiteLLM proxy on `:18091` it sends its completions to (#156). The hub this
+> page was written against (M₁, last as roxabi-factory's `factory-nats`) is stopped and is
+> not a re-enable target. Kept as reference: re-enable through
+> [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling) — proxy first, then a
+> reachable, compatible NATS hub.
+
 ## When to use this
 
 Deploy the llmCLI NATS worker on Host B (the GPU worker) while lyra-nats runs on
@@ -11,7 +18,8 @@ reach back into the worker host directly.
 
 - lyra-nats reachable from the worker host at `<hub-tailnet-fqdn>:4222`
 - `llm-worker` NKEY seed exists on the hub at `~/.lyra/nkeys/llm-worker.seed`
-- LiteLLM proxy running on the worker host at `:18091` (via `llmcli` Quadlet)
+- LiteLLM proxy running on the worker host at `:18091` (via `llmcli` Quadlet) — disabled
+  since 2026-11-30: re-enable it first
 - `llama-server` binary available in the container image; qwen3-8b model pre-pulled
   into the shared HuggingFace cache at `~/.cache/huggingface/`
 
@@ -22,7 +30,7 @@ reach back into the worker host directly.
 scp <hub>:~/.lyra/nkeys/llm-worker.seed /tmp/llm-worker.seed
 
 # 2. Create the Podman secret from the seed, then wipe the temp copy
-podman secret create llmcli-nats-nkey /tmp/llm-worker.seed
+podman secret create llmcli-nats-worker /tmp/llm-worker.seed
 rm /tmp/llm-worker.seed
 
 # 3. Create the LiteLLM API key secret
@@ -70,6 +78,31 @@ Without either, the operator CLI falls back to `nats://localhost:4222` without w
 on a remote worker host with no local NATS broker, you will see a timeout or connection
 error (see [Tailnet IP vs FQDN inside container](#tailnet-ip-vs-fqdn-inside-container)
 for the correct IP to use).
+
+### Operator credentials
+
+The operator CLI authenticates to the hub with an NKEY seed read from
+`~/.roxabi/llmcli/nkeys/operator.creds`, and exits before connecting when that file is
+missing. The hub must authorize this operator identity: the worker's own NKEY secret
+(`llmcli-nats-worker`) does not cover the CLI.
+
+### Target host
+
+`swap`, `stop`, `status` and `list` carry a target hostname, by default the local one. The
+worker answers only when it matches its own hostname, read inside the container; the
+Quadlet sets no `HostName=`, so it may differ from the host's. On the worker host, pass the
+container's hostname with `--host`:
+
+```bash
+WORKER_HOST=$(podman container inspect --format '{{.Config.Hostname}}' llmcli-nats-worker)
+llmcli swap --host "$WORKER_HOST" qwen3_6-35b-a3b-tq3
+llmcli status --host "$WORKER_HOST"
+```
+
+`--fleet` (on `swap`, `status`, `list`) addresses every worker on the hub: a fleet `swap`
+replaces the running model on each worker that has the requested one, so keep it for
+deliberate fleet-wide operations. `reload-catalog` accepts `--host` but ignores it and
+always reaches every worker.
 
 ## Verification
 
@@ -130,7 +163,7 @@ These were discovered during the first live deploy on M₂ (roxabitower).
 ### Tailnet IP vs FQDN inside container
 
 Container DNS cannot resolve `*.goose-logarithm.ts.net` from rootless podman
-(bridge or host). Use the M₁ tailnet IP directly in `LLMCLI_NATS_URL`:
+(bridge or host). Use the hub's tailnet IP directly in `LLMCLI_NATS_URL` (here, M₁'s):
 
 ```bash
 # Find M₁ tailnet IP
@@ -142,6 +175,8 @@ Then set `worker.env`:
 ```
 LLMCLI_NATS_URL=nats://100.76.97.111:4222
 ```
+
+Historical values: the M₁ hub is stopped. Use the IP of the hub you re-enable against.
 
 ### Smoke testing as hub user
 

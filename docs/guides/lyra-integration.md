@@ -5,6 +5,13 @@ description: How lyra agents consume llmCLI-served models using LiteLLM as a lib
 
 # Lyra Integration via LiteLLM
 
+> **Dormant since 2026-11-30.** The fleet planner deploys neither the NATS worker (#153),
+> which launches `llama-server` on `llmcli swap`, nor the LiteLLM proxy (#156)
+> (`disabled = true` in `deploy/quadlet.toml`). M₁ (`roxabituwer`) is not an `llm-worker`
+> host and serves no local model, so the `roxabituwer.lan:8091` routes below have no target
+> even after a re-enable. Kept as reference; re-enable →
+> [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling).
+
 ## Status
 
 The llmCLI side of this integration is complete (Slice V6, T6.1). The lyra-side changes —
@@ -48,10 +55,10 @@ flowchart TD
     llmd_prod  --> ls_prod
 ```
 
-lyra uses LiteLLM **as a library** (`import litellm`), not via the `:4000` LiteLLM proxy
-that claude-code uses. Each agent receives a `ModelConfig` at init time. LiteLLM's native
-`fallbacks` list handles automatic degrade when a host is unreachable — no custom retry
-logic needed in lyra.
+lyra uses LiteLLM **as a library** (`import litellm`), not via the LiteLLM proxy (`:18091`,
+dormant; formerly `:4000`) that the claude-code aliases used. Each agent receives a
+`ModelConfig` at init time. LiteLLM's native `fallbacks` list handles automatic degrade when
+a host is unreachable — no custom retry logic needed in lyra.
 
 ---
 
@@ -96,13 +103,22 @@ accept (`LLMCLI_API_KEY` in the llmCLI catalog's `api_key_env` field).
 
 ### 2. llmCLI must be running
 
-lyra makes no attempt to start llmCLI. Ensure the daemon is up before starting lyra:
+lyra makes no attempt to start llmCLI. Before starting lyra, the target host needs a loaded
+model. The stack is dormant since 2026-11-30, so on M₂:
 
-```bash
-# Local / prod — Quadlet user unit
-systemctl --user start llmcli
-systemctl --user status llmcli
-```
+1. Restore the proxy, then the NATS worker, with
+   [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling): proxy healthy
+   before the worker starts.
+2. Load the model — the worker launches `llama-server` on `swap`, not at start. `swap` is
+   a NATS request from the operator CLI, which needs the hub URL, operator credentials and
+   a target the worker answers to
+   ([remote-worker.md § Operator CLI NATS config](../deploy/remote-worker.md#operator-cli-nats-config)):
+
+   ```bash
+   WORKER_HOST=$(podman container inspect --format '{{.Config.Hostname}}' llmcli-nats-worker)
+   llmcli swap --host "$WORKER_HOST" qwen3_6-35b-a3b-tq3
+   llmcli status --host "$WORKER_HOST"
+   ```
 
 ---
 
