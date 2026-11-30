@@ -5,11 +5,12 @@ description: How lyra agents consume llmCLI-served models using LiteLLM as a lib
 
 # Lyra Integration via LiteLLM
 
-> **Dormant since 2026-11-30.** No host serves llmCLI models today: the NATS worker (#153),
-> which runs `llama-server`, and the LiteLLM proxy (#156) are disabled in
-> `deploy/quadlet.toml`. M₁ (`roxabituwer`) is not an `llm-worker` host and serves no local
-> model, so the `roxabituwer.lan:8091` routes below have no target even after a re-enable.
-> Kept as reference; re-enable → [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling).
+> **Dormant since 2026-11-30.** The fleet planner deploys neither the NATS worker (#153),
+> which launches `llama-server` on `llmcli swap`, nor the LiteLLM proxy (#156)
+> (`disabled = true` in `deploy/quadlet.toml`). M₁ (`roxabituwer`) is not an `llm-worker`
+> host and serves no local model, so the `roxabituwer.lan:8091` routes below have no target
+> even after a re-enable. Kept as reference; re-enable →
+> [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling).
 
 ## Status
 
@@ -102,15 +103,19 @@ accept (`LLMCLI_API_KEY` in the llmCLI catalog's `api_key_env` field).
 
 ### 2. llmCLI must be running
 
-lyra makes no attempt to start llmCLI. Ensure the NATS worker, which runs `llama-server`,
-is up before starting lyra — dormant since 2026-11-30, so re-enable it first
-([QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling), proxy included):
+lyra makes no attempt to start llmCLI. Before starting lyra, the target host needs a loaded
+model. The stack is dormant since 2026-11-30, so on M₂:
 
-```bash
-# Local — Quadlet user units (after a re-enable)
-systemctl --user start llmcli llmcli-nats-worker
-systemctl --user status llmcli llmcli-nats-worker
-```
+1. Restore the proxy, then the NATS worker, with
+   [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling): proxy healthy
+   before the worker starts.
+2. Load the model — the worker launches `llama-server` on `swap`, not at start. The
+   operator CLI needs [`[nats].url`](../deploy/remote-worker.md#operator-cli-nats-config):
+
+   ```bash
+   llmcli swap qwen3_6-35b-a3b-tq3
+   llmcli status
+   ```
 
 ---
 

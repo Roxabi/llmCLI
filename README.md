@@ -12,11 +12,10 @@ cp models/*.toml ~/.roxabi/llmcli/models/   # copy example model files, edit as 
 llmcli pull qwen3_6-35b-a3b-tq3             # download model into HF hub cache
 ```
 
-Serving is **dormant**: the Quadlet units (LiteLLM proxy on `:18091`, NATS worker) are disabled since 2026-11-30. The commands below only work after a re-enable — [docs/QUADLET-DEPLOYMENT.md § 0](docs/QUADLET-DEPLOYMENT.md#0-re-enabling), which also says how to install the units:
+Serving is **dormant**: the Quadlet units (LiteLLM proxy on `:18091`, NATS worker) are disabled since 2026-11-30. To serve again, restore them with [docs/QUADLET-DEPLOYMENT.md § 0](docs/QUADLET-DEPLOYMENT.md#0-re-enabling) (proxy first and healthy, then the worker), then load a model: the worker launches `llama-server` on `swap`, not at start. The operator CLI reaches the worker over NATS ([`[nats].url`](docs/deploy/remote-worker.md#operator-cli-nats-config)):
 
 ```bash
-systemctl --user start llmcli               # proxy on :18091
-systemctl --user start llmcli-nats-worker   # worker (serves the model)
+llmcli swap qwen3_6-35b-a3b-tq3             # worker launches llama-server for this model
 llmcli status
 curl localhost:8091/v1/chat/completions -d '{"model":"...","messages":[...]}'
 ```
@@ -34,7 +33,7 @@ curl localhost:8091/v1/chat/completions -d '{"model":"...","messages":[...]}'
 | `llmcli chat <name> "..."` | One-shot OpenAI call (bypasses proxy) |
 | `llmcli register-proxy` | Refresh llmCLI block in `~/.litellm/config.yaml` |
 
-The commands marked *via NATS worker* send their request to the NATS worker, disabled since 2026-11-30 (#153): until a re-enable, nothing answers them.
+The commands marked *via NATS worker* need a running NATS worker, disabled since 2026-11-30 (#153).
 
 ## Catalog
 
@@ -70,7 +69,7 @@ llama-server :PORT  ◄── llmcli-nats-worker (catalog-driven hot-swap)
       ▲
       │ OpenAI API
       ├── lyra hub (litellm library, per-agent ModelConfig)
-      └── litellm proxy :18091 ◄── claude-code (ccl/ccp aliases)
+      └── litellm proxy :18091 ◄── claude-code (ccl/cccl aliases)
 ```
 
 ## Deployment (Quadlet)

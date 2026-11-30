@@ -12,7 +12,7 @@ Route `claude` to local or prod LLMs via four shell aliases: `ccl` (local normal
 
 > **Dormant since 2026-11-30 — these aliases only work against a re-enabled proxy.** The
 > LiteLLM proxy on `:18091` (`llmcli.container`) is disabled in `deploy/quadlet.toml`
-> (#156), so `ccl`/`cccl` have no endpoint until it is re-enabled →
+> (#156), so `ccl`/`cccl` need it re-enabled first →
 > [QUADLET-DEPLOYMENT.md § 0](../QUADLET-DEPLOYMENT.md#0-re-enabling). `ccp`/`cccp` target
 > the M₁ gateway (`roxabituwer.lan:18091`), deployed by roxabi-factory, stopped since
 > 2026-09-05 and archived: re-enabling this repo does not bring it back, since M₁ is not an

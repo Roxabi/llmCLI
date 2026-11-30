@@ -1,9 +1,9 @@
 # Consumers
 
-> **Dormant since 2026-11-30.** No llmCLI endpoint serves these consumers today: the NATS
-> worker (#153) and the LiteLLM proxy on `:18091` (#156) are disabled in
-> `deploy/quadlet.toml`, and the M₁ cloud gateway (roxabi-factory) has been stopped since
-> 2026-09-05 and is archived. The integrations below are kept as reference for a re-enable →
+> **Dormant since 2026-11-30.** The fleet planner deploys neither the NATS worker (#153) nor
+> the LiteLLM proxy on `:18091` (#156) — both `disabled = true` in `deploy/quadlet.toml` —
+> and the M₁ cloud gateway (roxabi-factory) has been stopped since 2026-09-05 and is
+> archived. The integrations below are kept as reference for a re-enable →
 > [QUADLET-DEPLOYMENT.md § 0](QUADLET-DEPLOYMENT.md#0-re-enabling).
 
 ## lyra
