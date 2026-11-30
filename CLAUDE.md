@@ -2,7 +2,7 @@
 
 # llmCLI
 
-Unified CLI for local LLM serving. OpenAI-compatible HTTP on LAN via `llama.cpp` (vanilla) and `turbo-tan/llama.cpp-tq3` (TurboQuant fork, required for TQ3_4S mixed-quant models). Consumed by **lyra** (LiteLLM library) and **claude-code** (via the shared LiteLLM proxy at `:18091`).
+Unified CLI for local LLM serving. OpenAI-compatible HTTP on LAN via `llama.cpp` (vanilla) and `turbo-tan/llama.cpp-tq3` (TurboQuant fork, required for TQ3_4S mixed-quant models). Historically consumed by **lyra** (LiteLLM library) and **claude-code** (via the shared LiteLLM proxy at `:18091`); the Quadlet stack that served them is disabled since 2026-11-30 (see Host Topology).
 
 ## Tech Stack
 
@@ -29,14 +29,21 @@ axial rule: engines are thin leaves composing stage primitives from `engines/_co
 
 ## Host Topology
 
-| Host | GPU | VRAM | LLM role | Providers |
+**Quadlet stack disabled (2026-11-30).** Both components of `deploy/quadlet.toml` carry `disabled = true`, so the fleet planner (`~/projects/deploy.sh` → `cluster_plan.py`) plans no llmCLI unit on any host:
+
+- NATS worker (`llmcli-nats-worker`) — disabled by #153: its NATS hub on M₁ has been down since 2026-09-05.
+- LiteLLM proxy (`llmcli`, `:18091`) — disabled by #156, retired by operator decision: its only documented client was the NATS worker.
+
+On M₂ both units are stopped and parked as `~/.config/containers/systemd/<unit>.container.disabled`; the `.container` files stay in `deploy/quadlet/` for a manual opt-in. Re-enable → [docs/QUADLET-DEPLOYMENT.md § 0](docs/QUADLET-DEPLOYMENT.md#0-re-enabling).
+
+Last deployed layout, for reference:
+
+| Host | GPU | VRAM | LLM role (last deployed) | State |
 |---|---|---|---|---|
-| `roxabituwer` (M₁, prod 24/7) | RTX 3080 | 10 GB (saturée voiceCLI STT+TTS) | **LiteLLM proxy cloud passthrough uniquement** — ¬local inference, ¬`llm-worker` | Kimi K2.6 (Fireworks), DeepSeek V4-Pro (NVIDIA NIM), Claude Sonnet 4.6 (Anthropic) |
-| `roxabitower` (M₂, dev on-demand) | RTX 5070 Ti | 16 GB | LiteLLM proxy + NATS worker local inference (`llm-worker`) | local llama.cpp (qwen3-4b small test pour l'instant) + cloud passthrough |
+| `roxabituwer` (M₁, prod 24/7) | RTX 3080 | 10 GB (saturée voiceCLI STT+TTS) | LiteLLM proxy cloud passthrough + xAI/Fireworks forwarders, deployed by roxabi-factory — ¬local inference, ¬`llm-worker` | stopped since 2026-09-05 (roxabi-factory archived) |
+| `roxabitower` (M₂, dev on-demand) | RTX 5070 Ti | 16 GB | LiteLLM proxy + NATS worker local inference (`llm-worker`) | both disabled 2026-11-30 (#153, #156) |
 
-**Architecture HA**: M₁ doit toujours répondre (24/7 cloud relay). M₂ est dev/on-demand — off-able sans préavis. Agents Lyra appellent toujours `llmcli proxy :18091` (sur n'importe quel host) → LiteLLM route cloud par défaut; fallback local M₂ uniquement si configuré et up.
-
-**Cloud-gateway deployment → roxabi-factory** (2026-07-01): the always-on M₁ cloud gateway (LiteLLM proxy cloud-passthrough + `llmcli-xai-forwarder`/`llmcli-fw-forwarder`) is deployed and converged by **roxabi-factory** (`host_roles=["factory-hub"]`). This repo's Quadlet manifest now covers only the **M₂ local worker + its local proxy** (`llm-worker`). The image (`ghcr.io/roxabi/llmcli`) and forwarder code (`src/llmcli/proxy_forwarder/`, `src/llmcli/auth/`) stay here — factory reuses the published image, pinned by digest.
+**Cloud gateway → roxabi-factory, archived**: on 2026-07-01 the M₁ cloud gateway (LiteLLM proxy cloud-passthrough + `llmcli-xai-forwarder`/`llmcli-fw-forwarder`) moved to **roxabi-factory** (`host_roles=["factory-hub"]`). That stack has been stopped on M₁ since 2026-09-05 and roxabi-factory is archived. This repo's manifest only ever covered the **M₂ local worker + its local proxy** (`llm-worker`). The image (`ghcr.io/roxabi/llmcli`) and forwarder code (`src/llmcli/proxy_forwarder/`, `src/llmcli/auth/`) stay here.
 
 Per-host catalog at `~/.roxabi/llmcli/llmcli.toml`. M₁ catalog = cloud specs (engine="remote"). M₂ catalog = mix cloud + local llama.cpp specs.
 
@@ -56,8 +63,8 @@ src/llmcli/                — détail → `ls src/llmcli/`
   gpu/                    — VRAM probing, KV-cache overhead estimation
   obs/                    — observability (otel wiring)
 deploy/
-  quadlet/llmcli.container            — LiteLLM proxy Quadlet (:18091)
-  quadlet/llmcli-nats-worker.container — NATS worker Quadlet (llm-worker hosts)
+  quadlet/llmcli.container            — LiteLLM proxy Quadlet (:18091) — disabled
+  quadlet/llmcli-nats-worker.container — NATS worker Quadlet (llm-worker hosts) — disabled
   Dockerfile.llm                      — container image build
   quadlet.toml                        — deployment manifest (components, host_roles, secrets)
   install.sh                          — idempotent install script
@@ -82,7 +89,7 @@ llmCLI does **not** own the proxy. `llmcli register-proxy` emits/maintains a nam
 
 ## Gotchas
 
-- `llmcli serve` is removed — use `systemctl --user start llmcli-nats-worker` instead.
+- `llmcli serve` is removed — local serving went through the NATS worker Quadlet (`llmcli-nats-worker`), disabled since 2026-11-30 (see Host Topology).
 - `vllm` engine requires `uv sync --group vllm` and is dev-only (M₂).
 - TQ3_4S models require the `llamacpp_tq3` engine (TurboQuant fork), not vanilla llama.cpp.
 - xAI forwarder `unhealthy` / grok 401 / `auth.x.ai/oauth2/token 400` → dead refresh token; re-auth (headless M₁: `llmcli xai login --manual`). Runbook: [docs/runbooks/xai-oauth-reauth.md](docs/runbooks/xai-oauth-reauth.md).

@@ -1,27 +1,62 @@
 ---
 title: Quadlet Deployment Runbook
-description: Install, operate, and rotate secrets for llmCLI Quadlet services (proxy + NATS worker).
+description: State, re-enable procedure, and operations reference for the llmCLI Quadlet services (proxy + NATS worker), all disabled since 2026-11-30.
 ---
 
 # llmCLI Quadlet Deployment Runbook
 
+> **Status (2026-11-30): the whole llmCLI Quadlet stack is disabled.** Both components
+> of `deploy/quadlet.toml` carry `disabled = true`, so the fleet planner
+> (`~/projects/deploy.sh` → `cluster_plan.py`) installs nothing from this repo on any host:
+>
+> - NATS worker — its NATS hub on M₁ has been down since 2026-09-05 (#153);
+> - LiteLLM proxy `:18091` — retired by operator decision; its only documented client was
+>   the NATS worker (#156).
+>
+> On M₂ both units are stopped and parked as
+> `~/.config/containers/systemd/<unit>.container.disabled`; secrets, env files and the
+> image were kept. The M₁ cloud gateway (below) has been stopped since 2026-09-05.
+> Sections 1–6 are kept as reference for a re-enable: start at [§ 0](#0-re-enabling).
+
 llmCLI ships **two** Quadlet units, both for the M₂ local GPU worker (`llm-worker`):
 
-| Service | Unit | Host role | Port |
-|---|---|---|---|
-| LiteLLM proxy (M₂ local hybrid) | `llmcli.container` | `llm-worker` (M₂) | 18091 |
-| NATS worker | `llmcli-nats-worker.container` | `llm-worker` only | — (host network) |
+| Service | Unit | Host role | Port | State |
+|---|---|---|---|---|
+| LiteLLM proxy (M₂ local hybrid) | `llmcli.container` | `llm-worker` (M₂) | 18091 | disabled 2026-11-30 (#156) |
+| NATS worker | `llmcli-nats-worker.container` | `llm-worker` only | — (host network) | disabled 2026-11-30 (#153) |
 
-> **The M₁ cloud gateway moved to roxabi-factory.** The always-on M₁ cloud gateway —
+> **The M₁ cloud gateway moved to roxabi-factory, now archived.** The M₁ cloud gateway —
 > the LiteLLM proxy (cloud passthrough) plus the xAI/Grok forwarder
 > (`llmcli-xai-forwarder`, :18645) and Fireworks forwarder (`llmcli-fw-forwarder`,
-> :18646) — is now deployed and converged by **roxabi-factory**
+> :18646) — was deployed by **roxabi-factory**
 > (`roxabi-factory/deploy/quadlet/llmcli*.container`, `host_roles=["factory-hub"]`).
+> That stack has been stopped on M₁ since 2026-09-05 and roxabi-factory is archived.
 > The image (`ghcr.io/roxabi/llmcli`) and the forwarder code
-> (`src/llmcli/proxy_forwarder/`, `src/llmcli/auth/`) remain owned here — factory
-> reuses the published image, pinned by digest. The forwarder operational sections
-> below (enable / health / rotate) still describe how those factory-deployed units
-> behave; run their `systemctl --user` commands on M₁.
+> (`src/llmcli/proxy_forwarder/`, `src/llmcli/auth/`) remain owned here. The forwarder
+> sections below describe how those units behaved; they run nowhere today.
+
+---
+
+## 0. Re-enabling
+
+1. In `deploy/quadlet.toml`, remove `disabled = true` from `[component.proxy]` and/or
+   `[component.worker]` (PR against `staging`).
+2. Give the target host the `llm-worker` role in `~/projects/hosts.toml` (projects-meta).
+3. Proxy only: the unit joins `roxabi.network` (`Network=roxabi.network`), which this repo
+   does not ship (it belonged to roxabi-factory). On M₂ the network unit is parked:
+   `mv ~/.config/containers/systemd/roxabi.network.disabled ~/.config/containers/systemd/roxabi.network`.
+4. Check that the secrets (`podman secret ls | grep llmcli`, § 1.1) and env files
+   (`~/.roxabi/llmcli/env/{proxy,worker}.env`, § 1.3) are still there.
+5. Install the units: `cd ~/projects && ./deploy.sh` on the host (installs only the
+   enabled components), or un-park them
+   (`mv <unit>.container.disabled <unit>.container`). `./deploy/install.sh` and
+   `make install-quadlet` (§ 1.2) copy **both** units, whatever the manifest says.
+6. `systemctl --user daemon-reload`, then start the units (§ 1.4).
+
+The worker also needs a reachable NATS hub (`LLMCLI_NATS_URL` in `worker.env`) and a
+valid NVIDIA CDI spec on the host
+(`sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml`); M₂ had neither on
+2026-11-30.
 
 ---
 
@@ -50,7 +85,7 @@ rm /tmp/llm-worker.seed   # wipe temp copy
 ### 1.2 Install
 
 ```bash
-cd ~/projects/llmCLI
+cd ~/projects/roxabi/llmCLI
 ./deploy/install.sh
 ```
 
@@ -197,7 +232,7 @@ systemctl --user restart llmcli-nats-worker
 
 ## Fireworks forwarder (`llmcli-fw-forwarder`)
 
-> **M₁ (roxabituwer / factory-hub host) only.** The Fireworks forwarder Quadlet runs on M₁.
+> **M₁ (roxabituwer / factory-hub host) only.** The Fireworks forwarder Quadlet ran on M₁, deployed by roxabi-factory; stopped since 2026-09-05.
 
 The `llmcli-fw-forwarder` Quadlet forwards requests to the Fireworks native
 Anthropic-compatible endpoint. It is **keyless from the client side** — it injects
@@ -273,7 +308,7 @@ Expected:
 
 ## xAI OAuth setup
 
-> **M₁ (roxabituwer / factory-hub host) only.** The xAI forwarder Quadlet runs on M₁.
+> **M₁ (roxabituwer / factory-hub host) only.** The xAI forwarder Quadlet ran on M₁, deployed by roxabi-factory; stopped since 2026-09-05.
 > These steps must be performed on that host, not inside a container.
 
 The `llmcli-xai-forwarder` Quadlet forwards requests from the LiteLLM proxy (`:18091`) to
@@ -490,16 +525,12 @@ podman exec llmcli llmcli proxy --config-out /dev/stdout
 
 ### roxabituwer (M₁) — always-on prod
 
-- Linger already enabled (lyra requires it)
-- Worker model: `qwen3-8b` (RTX 3080, 10 GB VRAM)
-- Drop-in to pin model: `~/.config/containers/systemd/llmcli-nats-worker.container.d/model.conf`
-  ```ini
-  [Container]
-  Environment=LLMCLI_MODEL=qwen3-8b
-  ```
+- Not an `llm-worker` host: its 10 GB of VRAM go to voiceCLI. The llmCLI units it ran (cloud
+  gateway + forwarders) were roxabi-factory's, stopped since 2026-09-05.
 
 ### roxabitower (M₂) — dev / on-demand
 
+- Both units disabled and parked since 2026-11-30 (see the status at the top).
 - Enable linger if needed: `loginctl enable-linger $USER`
 - Worker model: `qwen3.6-35b-a3b-tq3` (RTX 5070 Ti, 16 GB VRAM)
 - Drop-in: `Environment=LLMCLI_MODEL=qwen3.6-35b-a3b-tq3`

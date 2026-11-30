@@ -2,17 +2,27 @@
 tool = "llmcli"
 uid = 1502
 
+# Whole Quadlet stack disabled since 2026-11-30: both components below carry
+# disabled = true, so the fleet planner (deploy.sh / cluster_plan.py) plans nothing from
+# this repo on any host. Re-enable → docs/QUADLET-DEPLOYMENT.md § 0.
+
+# LiteLLM proxy (:18091) — disabled 2026-11-30 (#156), retired by operator decision: its
+# only documented client was the NATS worker below (#153). disabled = true: the unit
+# stays in deploy/quadlet/ for manual opt-in (make install-quadlet / deploy/install.sh);
+# the fleet planner skips it. The unit joins roxabi.network, which this repo does not
+# ship (it belonged to roxabi-factory): restore it on the host before a re-enable.
 [component.proxy]
 container = "llmcli.container"
 required_secrets = ["llmcli-litellm-key"]
 env_file = "~/.roxabi/llmcli/env/proxy.env"
 host_roles = ["llm-worker"]
+disabled = true
 
 # NATS worker — disabled 2026-11-30 (#153). It consumes lyra.llm.generate.request from
 # the NATS hub, shut down since 2026-09-05 (roxabi-factory archived); the unit had been
 # failing on M₂ since the 2026-11-23 boot. disabled = true: the unit stays in
 # deploy/quadlet/ for manual opt-in (make install-quadlet / deploy/install.sh); the
-# fleet planner (deploy.sh / cluster_plan.py) skips it. [component.proxy] stays enabled.
+# fleet planner (deploy.sh / cluster_plan.py) skips it.
 [component.worker]
 container = "llmcli-nats-worker.container"
 required_secrets = ["llmcli-nats-worker", "llmcli-litellm-key"]
@@ -23,12 +33,9 @@ disabled = true
 # Override = informational pour l'instant — .container hardcode --model qwen3-4b.
 host_overrides.roxabitower = { model = "qwen3-4b" }
 
-# xAI/Grok (:18645) + Fireworks (:18646) cloud forwarders — MOVED to roxabi-factory
-# (roxabi-factory/deploy/quadlet/llmcli-{xai,fw}-forwarder.container + manifest,
-# host_roles=["factory-hub"]). The always-on M₁ cloud gateway (LiteLLM proxy +
-# forwarders) is now deployed + converged by roxabi-factory (HA: M₁ 24/7).
-#
-# [component.proxy] above stays here for the M₂ LOCAL hybrid proxy (llm-worker), served
-# on localhost:18091. The image (ghcr.io/roxabi/llmcli) and forwarder code
-# (src/llmcli/proxy_forwarder/, src/llmcli/auth/) remain owned here — factory reuses the
-# published image, pinned by digest.
+# M₁ cloud gateway — LiteLLM proxy (cloud passthrough) + xAI/Grok (:18645) and Fireworks
+# (:18646) forwarders — moved to roxabi-factory on 2026-07-01
+# (roxabi-factory/deploy/quadlet/llmcli*.container, host_roles=["factory-hub"]). That
+# stack has been stopped on M₁ since 2026-09-05 and roxabi-factory is archived. The image
+# (ghcr.io/roxabi/llmcli) and forwarder code (src/llmcli/proxy_forwarder/,
+# src/llmcli/auth/) remain owned here.
