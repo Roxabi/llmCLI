@@ -8,11 +8,17 @@ required_secrets = ["llmcli-litellm-key"]
 env_file = "~/.roxabi/llmcli/env/proxy.env"
 host_roles = ["llm-worker"]
 
+# NATS worker — disabled 2026-11-30 (#153). It consumes lyra.llm.generate.request from
+# the NATS hub, shut down since 2026-09-05 (roxabi-factory archived); the unit had been
+# failing on M₂ since the 2026-11-23 boot. disabled = true: the unit stays in
+# deploy/quadlet/ for manual opt-in (make install-quadlet / deploy/install.sh); the
+# fleet planner (deploy.sh / cluster_plan.py) skips it. [component.proxy] stays enabled.
 [component.worker]
 container = "llmcli-nats-worker.container"
 required_secrets = ["llmcli-nats-worker", "llmcli-litellm-key"]
 env_file = "~/.roxabi/llmcli/env/worker.env"
 host_roles = ["llm-worker"]
+disabled = true
 # M₁ ¬llm-worker (VRAM voiceCLI). M₂ small test pour éviter pression VRAM 16 GB.
 # Override = informational pour l'instant — .container hardcode --model qwen3-4b.
 host_overrides.roxabitower = { model = "qwen3-4b" }
@@ -22,7 +28,7 @@ host_overrides.roxabitower = { model = "qwen3-4b" }
 # host_roles=["factory-hub"]). The always-on M₁ cloud gateway (LiteLLM proxy +
 # forwarders) is now deployed + converged by roxabi-factory (HA: M₁ 24/7).
 #
-# [component.proxy] above stays here for the M₂ LOCAL hybrid proxy (llm-worker) that
-# llmcli-nats-worker calls on localhost:18091. The image (ghcr.io/roxabi/llmcli) and
-# forwarder code (src/llmcli/proxy_forwarder/, src/llmcli/auth/) remain owned here —
-# factory reuses the published image, pinned by digest.
+# [component.proxy] above stays here for the M₂ LOCAL hybrid proxy (llm-worker), served
+# on localhost:18091. The image (ghcr.io/roxabi/llmcli) and forwarder code
+# (src/llmcli/proxy_forwarder/, src/llmcli/auth/) remain owned here — factory reuses the
+# published image, pinned by digest.
